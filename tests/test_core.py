@@ -114,6 +114,29 @@ class TestDatabaseAndPipelineHelpers(unittest.TestCase):
             self.assertEqual(fetched["status"], "REVIEWED")
             self.assertEqual(fetched["price_vnd_month"], 7_500_000)
 
+    def test_delete_listing_removes_row_and_managed_image(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            fake_images_dir = tmp_path / "data" / "images" / "2026" / "12"
+            fake_images_dir.mkdir(parents=True, exist_ok=True)
+            img_file = fake_images_dir / "deadbeef12345678.jpg"
+            img_file.write_bytes(b"test-image-bytes")
+
+            with patch("core.db.PROJECT_ROOT", tmp_path), patch("core.db.IMAGES_DIR", tmp_path / "data" / "images"):
+                db = ListingDB(tmp_path / "test.db")
+                row_id = db.upsert_listing(
+                    {
+                        "file_hash": "deadbeef12345678",
+                        "image_path": "data/images/2026/12/deadbeef12345678.jpg",
+                        "model_used": "gemini-3.8-flash",
+                        "raw_json": "{}",
+                    }
+                )
+                self.assertTrue(img_file.exists())
+                self.assertTrue(db.delete_listing(row_id))
+                self.assertIsNone(db.get_listing(row_id))
+                self.assertFalse(img_file.exists())
+
     def test_collect_image_paths_and_sha256(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

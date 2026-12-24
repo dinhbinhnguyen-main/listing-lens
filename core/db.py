@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from core.config import DB_PATH
+from core.config import DB_PATH, IMAGES_DIR, PROJECT_ROOT
 
 
 SCHEMA_SQL = """
@@ -240,13 +240,54 @@ class ListingDB:
             )
             return cur.rowcount > 0
 
-    def delete_listing(self, listing_id: int) -> bool:
+    def delete_listing(self, listing_id: int, delete_image_file: bool = True) -> bool:
+        """Delete a listing record and its orphaned local image copy in data/images/."""
         with self._connect() as conn:
+            row = conn.execute(
+                "SELECT image_path FROM rental_listings WHERE id = ?",
+                (listing_id,),
+            ).fetchone()
+            if row is None:
+                return False
+
+            image_path_str = row["image_path"]
             cur = conn.execute(
                 "DELETE FROM rental_listings WHERE id = ?",
                 (listing_id,),
             )
-            return cur.rowcount > 0
+            deleted = cur.rowcount > 0
+
+            if deleted and delete_image_file and image_path_str:
+                still_referenced = conn.execute(
+                    "SELECT 1 FROM rental_listings WHERE image_path = ? LIMIT 1",
+                    (image_path_str,),
+                ).fetchone()
+                if still_referenced is None:
+                    self._safe_remove_image(image_path_str)
+
+            return deleted
+
+    @staticmethod
+    def _safe_remove_image(image_path_str: str) -> None:
+        """Remove an image file only if it resides inside IMAGES_DIR."""
+        candidate = Path(image_path_str)
+        if not candidate.is_absolute():
+            candidate = (PROJECT_ROOT / candidate).resolve()
+        else:
+            candidate = candidate.resolve()
+
+        images_root = IMAGES_DIR.resolve()
+        try:
+            candidate.relative_to(images_root)
+        except ValueError:
+            return
+
+        if candidate.is_file():
+            candidate.unlink(missing_ok=True)
+            # Clean up empty month/year directories if unused
+            for parent in (candidate.parent, candidate.parent.parent):
+                if parent != images_root and parent.is_dir() and not any(parent.iterdir()):
+                    parent.rmdir()
 
     def get_stats(self) -> dict[str, Any]:
         with self._connect() as conn:
