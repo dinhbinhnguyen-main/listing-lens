@@ -1,0 +1,31 @@
+# Secrets & Environment
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Local Data, Copied Images & SQLite Databases (WAL files included)
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Python Caches & Packaging
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Logs, IDE & OS
+*.log
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
